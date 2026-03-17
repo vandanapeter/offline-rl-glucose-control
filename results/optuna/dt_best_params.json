@@ -1,0 +1,9 @@
+{
+  "d_model": 64,
+  "n_heads": 8,
+  "n_layers": 2,
+  "context_len": 10,
+  "dropout": 0.04227726749242879,
+  "lr": 0.002550298070162891,
+  "batch_size": 32
+}

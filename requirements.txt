@@ -1,0 +1,14 @@
+torch
+numpy
+pandas
+matplotlib
+gym==0.26.2
+gym-notices
+tqdm
+optuna
+typing-extensions
+scikit-learn
+plotly
+streamlit
+# Optional: Install for full simulator support
+# simglucose

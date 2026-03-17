@@ -1,0 +1,2 @@
+target_policy,dataset,fqe_fqe_value_estimate,fqe_fqe_value_std,fqe_fqe_test_mse,is_is_value_estimate,is_wis_value_estimate,is_pdis_value_estimate,is_is_std,is_mean_importance_weight,is_effective_sample_size,is_num_episodes,dr_dr_value_estimate,dr_dr_fqe_component,dr_dr_wis_component,dr_dr_combined_std
+dt,data/trajectories_ppo.csv,-0.06533148,0.01945802,0.025784018066302875,0.0,0.0,0.0,0.0,0.0,,1,0.07400409,0.14800818,0.0,0.056542303

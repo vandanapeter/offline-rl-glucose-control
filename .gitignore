@@ -1,0 +1,39 @@
+# Virtual environments
+ven/
+venv/
+.venv/
+ENV/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# PyTorch model weights
+*.pt
+*.pth
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Presentations & unrelated docs
+*.pptx
+*.docx
+*.pdf
+
+# Optuna storage
+*.db
+
+# Jupyter
+.ipynb_checkpoints/

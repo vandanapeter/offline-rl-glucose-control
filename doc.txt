@@ -1,0 +1,594 @@
+# Glucose Regulation in Type-1 Diabetes: An Engineering Perspective
+
+## The Control System Analogy
+
+Think of blood glucose regulation as a feedback control system:
+
+                    ┌─────────────┐
+   Food (Carbs) ──▶ │   PLANT     │ ──▶ Blood Glucose (Output)
+                    │   (Body)    │
+                    └─────────────┘
+                          ▲
+                          │ Insulin (Control Input)
+                    ┌─────────────┐
+                    │ CONTROLLER  │ ◀── Glucose Sensor (Feedback)
+                    │ (Pancreas)  │
+                    └─────────────┘
+
+## Key Variables
+
+| Term                   | Engineering Equivalent | Target Range   |
+|------------------------|------------------------|----------------|
+| Blood Glucose (BG)     | Process Variable (PV)  | 70–180 mg/dL   |
+| Insulin                | Control Input (u)      | Variable       |
+| Carbohydrates          | Disturbance (d)        | Variable       |
+
+## What Goes Wrong in Type-1 Diabetes
+
+In a healthy person, the pancreas acts as an automatic controller:
+- Senses glucose levels continuously
+- Secretes insulin to lower glucose when it rises
+- Releases glucagon to raise glucose when it drops
+
+In Type-1 Diabetes (T1D), the pancreas is destroyed (autoimmune attack):
+- No insulin production → The controller is broken
+- Glucose cannot enter cells → Accumulates in blood
+- Patient must manually inject insulin
+
+## The Two Danger Zones
+
+### Hyperglycemia (BG > 180 mg/dL) — "Too High"
+- Cause: Not enough insulin, or too many carbs
+- Short-term: Fatigue, thirst, frequent urination
+- Long-term: Organ damage, blindness, nerve damage
+- Engineering analogy: System running above setpoint for extended periods
+
+### Hypoglycemia (BG < 70 mg/dL) — "Too Low"
+- Cause: Too much insulin, or missed meal
+- Short-term: Confusion, shakiness, seizures, death (if severe)
+- Engineering analogy: System oscillating below safe threshold — immediate danger
+
+## Why Automated Insulin Dosing is Needed
+
+### The Manual Control Problem
+
+Humans are bad controllers for this system because:
+
+1. Slow sampling rate: Finger-prick tests only 4–8 times/day
+2. Prediction difficulty: Must estimate carbs, activity, stress, sleep
+3. Non-linear dynamics: Insulin action is delayed (15–30 min onset, 4–6 hour duration)
+4. Time-varying plant: Body sensitivity changes throughout the day
+5. Life-threatening failures: One wrong dose can cause hypoglycemia
+
+### The Automated Solution: Closed-Loop Control
+
+┌─────────────────────────────────────────────────────────┐
+│                  ARTIFICIAL PANCREAS                    │
+│                                                         │
+│   CGM Sensor ──▶ Algorithm ──▶ Insulin Pump            │
+│   (every 5 min)   (Controller)   (Actuator)            │
+│                                                         │
+│   • MPC, PID, or RL-based control                      │
+│   • Predicts future glucose trajectory                 │
+│   • Adjusts basal rate + bolus doses                   │
+└─────────────────────────────────────────────────────────┘
+
+Benefits of automation:
+- Continuous monitoring: Readings every 5 minutes (vs. 4–8/day)
+- Predictive control: Algorithms anticipate glucose trends
+- Overnight safety: Prevents hypoglycemia during sleep
+- Reduced cognitive burden: Patient doesn't have to calculate doses constantly
+
+## Summary Table
+
+| Aspect         | Healthy      | T1D (Manual)    | T1D (Automated) |
+|----------------|--------------|-----------------|-----------------|
+| Controller     | Pancreas     | Human brain     | Algorithm       |
+| Sensor         | Beta cells   | Finger pricks   | CGM (continuous)|
+| Actuator       | Beta cells   | Syringe/pen     | Insulin pump    |
+| Sampling       | Continuous   | 4–8×/day        | Every 5 min     |
+| Response time  | Seconds      | Minutes–hours   | Minutes         |
+
+---
+
+## PID Controllers in Artificial Pancreas Systems
+
+### What is PID Control?
+
+PID (Proportional-Integral-Derivative) is a classical feedback controller that computes the 
+control signal based on three terms:
+
+                    u(t) = Kp·e(t) + Ki·∫e(τ)dτ + Kd·(de/dt)
+
+Where:
+- e(t) = Setpoint - Measured Glucose (error signal)
+- Kp = Proportional gain (reacts to current error)
+- Ki = Integral gain (eliminates steady-state error)
+- Kd = Derivative gain (anticipates future error)
+
+### PID Block Diagram for Insulin Delivery
+
+                         ┌──────────────────────────────────┐
+                         │           PID Controller          │
+                         │                                   │
+   Target BG ──┬──▶ (+) ─┼──▶ [Kp] ──────────────┬──────────┼──▶ Insulin Dose
+               │    (-)  │                       │          │
+               │     ▲   │   [Ki·∫dt] ───────────┤          │
+               │     │   │                       │          │
+               │     │   │   [Kd·d/dt] ──────────┘          │
+               │     │   └──────────────────────────────────┘
+               │     │
+               │     └────────────── CGM Reading ◀── Patient
+               │                                      │
+               └──────────────────────────────────────┘
+
+### PID Limitations in Glucose Control
+
+| Limitation | Description | Impact |
+|------------|-------------|--------|
+| Reactive only | Responds AFTER glucose rises | Too late for meals |
+| No prediction | Cannot anticipate future glucose | Slow correction |
+| Linear assumption | Assumes linear plant dynamics | Body is highly nonlinear |
+| Fixed gains | Kp, Ki, Kd are constant | Can't adapt to changing insulin sensitivity |
+| Derivative noise | CGM noise amplified by Kd term | Erratic insulin delivery |
+| Integral windup | Accumulated error causes overshoot | Risk of hypoglycemia |
+
+### Why PID Struggles with Meals
+
+Timeline of meal disturbance:
+
+    Time:    0 min     15 min      30 min      60 min      90 min
+             │          │           │           │           │
+    Meal ────┼──────────┼───────────┼───────────┼───────────┼───▶
+    Eaten    │          │           │           │           │
+             ▼          ▼           ▼           ▼           ▼
+    Glucose: 100       100         140         200         180  (mg/dL)
+             │          │           │           │           │
+    PID:     │    No action    │  Starts   │ Insulin  │ Too late!
+             │   (no error)    │ reacting  │ active   │ Overshoot
+
+Problem: By the time PID sees the glucose rise, it's 30-60 minutes behind!
+
+---
+
+## MPC Controllers in Artificial Pancreas Systems
+
+### What is MPC (Model Predictive Control)?
+
+MPC uses a mathematical model of the patient to PREDICT future glucose and optimize 
+insulin delivery over a prediction horizon.
+
+    ┌─────────────────────────────────────────────────────────────┐
+    │                      MPC Controller                         │
+    │                                                             │
+    │   1. Predict future glucose over N steps                   │
+    │   2. Optimize insulin sequence to minimize cost function   │
+    │   3. Apply only the first insulin dose                     │
+    │   4. Repeat at next time step (receding horizon)           │
+    └─────────────────────────────────────────────────────────────┘
+
+### MPC Optimization Problem
+
+At each time step, MPC solves:
+
+    minimize    J = Σ (BG_predicted - Target)² + λ·Σ(Insulin)²
+                    \_______________________/   \____________/
+                      Glucose tracking error    Control effort penalty
+
+    subject to:
+        - BG_predicted = f(current state, insulin, meal)  [Patient model]
+        - Insulin ≥ 0                                     [Can't be negative]
+        - Insulin ≤ Max_rate                              [Pump limit]
+        - BG_predicted ≥ 70 mg/dL                         [Safety constraint]
+
+### MPC Block Diagram
+
+    ┌────────────────────────────────────────────────────────────────────┐
+    │                         MPC Controller                             │
+    │  ┌──────────────┐    ┌──────────────┐    ┌──────────────────────┐ │
+    │  │   Patient    │    │  Optimizer   │    │    Constraints       │ │
+    │  │    Model     │───▶│  (minimize J)│◀───│ (safety, pump limits)│ │
+    │  └──────────────┘    └──────────────┘    └──────────────────────┘ │
+    │         ▲                   │                                      │
+    │         │                   ▼                                      │
+    │    State Estimate    Optimal Insulin                               │
+    └─────────┬───────────────────┼──────────────────────────────────────┘
+              │                   │
+              │                   ▼
+    CGM ──────┴──────────────▶ Patient ◀──── Meal Announcement
+
+### MPC Advantages over PID
+
+| Feature | PID | MPC |
+|---------|-----|-----|
+| Prediction | None | Yes (uses model) |
+| Constraints | Hard to incorporate | Built-in |
+| Meal handling | Reactive only | Can use meal announcement |
+| Optimization | Fixed formula | Optimal over horizon |
+| Adaptability | Manual tuning | Can update model |
+
+### MPC Limitations in Glucose Control
+
+Despite being more advanced, MPC has significant limitations:
+
+1. MODEL MISMATCH
+   ┌─────────────────────────────────────────────────────────────┐
+   │  MPC assumes:    Actual patient:                            │
+   │  - Fixed ISF     - ISF varies by time of day               │
+   │  - Known CR      - CR changes with stress, exercise        │
+   │  - Linear IOB    - Insulin stacking is nonlinear           │
+   └─────────────────────────────────────────────────────────────┘
+   
+   ISF = Insulin Sensitivity Factor
+   CR  = Carb Ratio
+   IOB = Insulin on Board
+
+2. MEAL ESTIMATION ERRORS
+   - Patient must announce meals and estimate carbs
+   - ±20-50% carb estimation error is common
+   - Unannounced meals cause major prediction errors
+
+3. INTER-PATIENT VARIABILITY
+   Different patients have vastly different dynamics:
+   
+   Patient A: Fast insulin absorber, high sensitivity
+   Patient B: Slow insulin absorber, low sensitivity
+   
+   One model cannot fit all patients!
+
+4. INTRA-PATIENT VARIABILITY
+   Same patient varies throughout the day:
+   
+   Time of Day     Insulin Sensitivity
+   ───────────────────────────────────
+   Morning         Low (Dawn phenomenon)
+   Afternoon       High
+   Night           Medium
+   After exercise  Very high
+
+5. COMPUTATIONAL COST
+   - Must solve optimization problem every 5 minutes
+   - Limited by embedded hardware in pump
+   - Trade-off between model complexity and real-time performance
+
+---
+
+## Comparison: PID vs MPC vs RL
+
+| Aspect | PID | MPC | Reinforcement Learning |
+|--------|-----|-----|------------------------|
+| Model required | No | Yes (explicit) | No (learns from data) |
+| Prediction | No | Yes | Yes (implicit in policy) |
+| Handles nonlinearity | Poorly | Partially | Well |
+| Patient-specific | Manual tuning | Model fitting | Learns from patient data |
+| Meal handling | Reactive | Proactive (if announced) | Learns patterns |
+| Adaptability | None | Limited | Continuous learning |
+| Computational cost | Very low | High | Low at inference |
+| Safety guarantees | Limited | Constraints | Must be designed in |
+
+---
+
+## Why Reinforcement Learning is Promising
+
+RL addresses key limitations of PID and MPC:
+
+1. NO EXPLICIT MODEL NEEDED
+   - Learns directly from patient data (CGM, insulin, meals)
+   - Captures complex nonlinear dynamics implicitly
+
+2. HANDLES VARIABILITY
+   - Can learn patient-specific policies
+   - Adapts to changing conditions over time
+
+3. PATTERN RECOGNITION
+   - Learns meal patterns, exercise effects, time-of-day variations
+   - Decision Transformer uses sequence context for prediction
+
+4. OPTIMIZES LONG-TERM OUTCOMES
+   - Not greedy like PID
+   - Considers future consequences of current insulin dose
+
+Trade-off: RL requires significant training data and careful safety design.
+
+---
+
+## Offline Reinforcement Learning for Blood Glucose Control
+### Summary of IEEE Access Paper Approach
+
+This section summarizes the methodology used in research applying offline RL 
+(specifically Decision Transformer and Trajectory Transformer) to T1D glucose control.
+
+### The Offline RL Paradigm
+
+Unlike online RL (which learns by interacting with a live environment), offline RL 
+learns entirely from a pre-collected dataset:
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                        ONLINE RL (Traditional)                          │
+    │                                                                         │
+    │   Agent ◀──────────▶ Environment (Patient/Simulator)                   │
+    │            actions         observations, rewards                        │
+    │                                                                         │
+    │   ⚠️ Problem: Unsafe actions during exploration can harm patient!      │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                        OFFLINE RL (Safer)                               │
+    │                                                                         │
+    │   Step 1: Collect data using SAFE behavior policy (PID/MPC/PPO)        │
+    │                                                                         │
+    │           Behavior Policy ──▶ Simulator ──▶ Dataset D                  │
+    │                                              (s, a, r, s')              │
+    │                                                                         │
+    │   Step 2: Train RL agent ENTIRELY from Dataset D                       │
+    │                                                                         │
+    │           Dataset D ──▶ Offline RL Algorithm ──▶ Learned Policy π      │
+    │                                                                         │
+    │   ✓ No patient interaction during training!                            │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+### Dataset Generation
+
+The dataset is generated using a glucose dynamics simulator (e.g., FDA-approved 
+UVA/Padova or simglucose) with a behavior policy:
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                     DATASET GENERATION PIPELINE                         │
+    │                                                                         │
+    │   1. SIMULATOR SETUP                                                   │
+    │      • 10-30 virtual patients with diverse parameters                  │
+    │      • Meal scenarios: breakfast, lunch, dinner, snacks                │
+    │      • Simulation duration: multiple days per patient                  │
+    │                                                                         │
+    │   2. BEHAVIOR POLICY (Data Collector)                                  │
+    │      • PID controller (baseline)                                       │
+    │      • PPO-trained policy (better exploration)                         │
+    │      • Mixed policies for dataset diversity                            │
+    │                                                                         │
+    │   3. COLLECTED TRAJECTORIES                                            │
+    │      • State: [CGM glucose, IOB, time, meal info]                      │
+    │      • Action: insulin dose (basal + bolus)                            │
+    │      • Reward: function of glucose (penalize hypo/hyper)               │
+    │      • Next State: glucose after action                                │
+    │                                                                         │
+    │   4. DATASET FORMAT                                                    │
+    │                                                                         │
+    │      τ = [(s₀, a₀, r₀), (s₁, a₁, r₁), ..., (sₜ, aₜ, rₜ)]              │
+    │                                                                         │
+    │      Stored as CSV: timestamp, glucose, insulin, reward, ...           │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+Typical dataset statistics:
+- Episodes: 100-1000+ per patient
+- Timesteps: 288 per day (5-minute intervals)
+- Total samples: 50,000 - 500,000+ transitions
+
+### Models Used: Decision Transformer (DT)
+
+Decision Transformer reframes RL as a sequence modeling problem:
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                      DECISION TRANSFORMER                               │
+    │                                                                         │
+    │   Key Insight: Predict actions conditioned on DESIRED return           │
+    │                                                                         │
+    │   Input Sequence (context length K):                                   │
+    │                                                                         │
+    │   ┌────┐ ┌────┐ ┌────┐     ┌────┐ ┌────┐ ┌────┐     ┌────┐            │
+    │   │R̂₁ │ │ s₁ │ │ a₁ │ ... │R̂ₜ │ │ sₜ │ │ aₜ │ ... │R̂ₜ₊₁│ sₜ₊₁ ──▶ ? │
+    │   └────┘ └────┘ └────┘     └────┘ └────┘ └────┘     └────┘            │
+    │    ▲       ▲       ▲                                                   │
+    │    │       │       │                                                   │
+    │   Return- State   Action                                               │
+    │   to-go  embed.  embed.                                                │
+    │                                                                         │
+    │   Architecture:                                                        │
+    │   • GPT-style transformer (causal attention)                           │
+    │   • Separate embeddings for R̂, s, a                                    │
+    │   • Positional encodings for timesteps                                 │
+    │   • Output: predicted action aₜ₊₁                                      │
+    │                                                                         │
+    │   At Test Time:                                                        │
+    │   • Set R̂ = HIGH TARGET RETURN (e.g., "I want good glucose control")  │
+    │   • Model generates actions to ACHIEVE that return                     │
+    │                                                                         │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+DT Training:
+- Loss: MSE between predicted and actual actions
+- No value function needed (unlike traditional RL)
+- Learns from trajectories of varying quality
+
+### Models Used: Trajectory Transformer (TT)
+
+Trajectory Transformer models the ENTIRE trajectory distribution:
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                     TRAJECTORY TRANSFORMER                              │
+    │                                                                         │
+    │   Key Insight: Model joint distribution P(s, a, r) as sequence        │
+    │                                                                         │
+    │   Tokenization (discretize continuous values):                         │
+    │                                                                         │
+    │   Glucose 120 mg/dL  ──▶  Token [glucose_bin_24]                       │
+    │   Insulin 0.5 U      ──▶  Token [insulin_bin_10]                       │
+    │   Reward -0.3        ──▶  Token [reward_bin_7]                         │
+    │                                                                         │
+    │   Sequence Structure:                                                  │
+    │                                                                         │
+    │   [s₁¹, s₁², ..., a₁¹, a₁², ..., r₁, s₂¹, s₂², ..., a₂¹, ...]        │
+    │    \___ state ___/  \__ action __/  reward  \__ next state __/         │
+    │                                                                         │
+    │   Architecture:                                                        │
+    │   • GPT-style transformer with causal masking                          │
+    │   • Cross-entropy loss on discretized tokens                           │
+    │   • Can predict states, actions, AND rewards                           │
+    │                                                                         │
+    │   Planning at Test Time:                                               │
+    │   • Beam search over possible trajectories                             │
+    │   • Select trajectory with highest cumulative reward                   │
+    │   • Execute first action, re-plan at next step                         │
+    │                                                                         │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+TT vs DT Comparison:
+
+| Aspect | Decision Transformer | Trajectory Transformer |
+|--------|---------------------|----------------------|
+| Output | Actions only | States, actions, rewards |
+| Action space | Continuous (regression) | Discretized (classification) |
+| Planning | Implicit (via return conditioning) | Explicit (beam search) |
+| Inference speed | Fast (single forward pass) | Slower (search required) |
+| Model capacity | Smaller | Larger (models full dynamics) |
+
+### Evaluation Metrics
+
+Glucose control is evaluated using clinical and RL metrics:
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                      CLINICAL METRICS                                   │
+    │                                                                         │
+    │   TIME IN RANGE (TIR) - Primary Metric                                 │
+    │   ────────────────────────────────────────────                         │
+    │   % of time glucose is in 70-180 mg/dL                                 │
+    │   Target: ≥70% (ADA recommendation)                                    │
+    │                                                                         │
+    │       0%              70%               100%                           │
+    │       ├────────────────┼─────────────────┤                             │
+    │       │    Poor        │     Good        │                             │
+    │                                                                         │
+    │   TIME BELOW RANGE (TBR) - Safety Critical                             │
+    │   ────────────────────────────────────────                             │
+    │   % of time glucose < 70 mg/dL (hypoglycemia)                          │
+    │   Target: <4% (ideally <1%)                                            │
+    │                                                                         │
+    │       ⚠️ This is the MOST DANGEROUS condition!                         │
+    │                                                                         │
+    │   TIME ABOVE RANGE (TAR)                                               │
+    │   ──────────────────────                                               │
+    │   % of time glucose > 180 mg/dL (hyperglycemia)                        │
+    │   Target: <25%                                                         │
+    │                                                                         │
+    │   GLYCEMIC VARIABILITY                                                 │
+    │   ─────────────────────                                                │
+    │   Standard deviation of glucose readings                               │
+    │   Lower is better (stable control)                                     │
+    │                                                                         │
+    │   MEAN GLUCOSE                                                         │
+    │   ─────────────                                                        │
+    │   Average glucose level                                                │
+    │   Target: 100-140 mg/dL                                                │
+    │                                                                         │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                    RISK METRICS (SPECIALIZED)                           │
+    │                                                                         │
+    │   LOW BLOOD GLUCOSE INDEX (LBGI)                                       │
+    │   ──────────────────────────────                                       │
+    │   Risk score for hypoglycemia (asymmetric penalty)                     │
+    │   LBGI < 2.5: Low risk                                                 │
+    │   LBGI 2.5-5: Moderate risk                                            │
+    │   LBGI > 5: High risk                                                  │
+    │                                                                         │
+    │   HIGH BLOOD GLUCOSE INDEX (HBGI)                                      │
+    │   ───────────────────────────────                                      │
+    │   Risk score for hyperglycemia                                         │
+    │   HBGI < 5: Low risk                                                   │
+    │   HBGI 5-10: Moderate risk                                             │
+    │   HBGI > 10: High risk                                                 │
+    │                                                                         │
+    │   CONTROL VARIABILITY GRID ANALYSIS (CVGA)                             │
+    │   ─────────────────────────────────────────                            │
+    │   Plots min vs max glucose for each day                                │
+    │   Visual assessment of control quality                                 │
+    │                                                                         │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                      RL METRICS                                         │
+    │                                                                         │
+    │   CUMULATIVE REWARD                                                    │
+    │   ─────────────────                                                    │
+    │   Sum of rewards over episode                                          │
+    │   Depends on reward function design                                    │
+    │                                                                         │
+    │   MEAN EPISODE RETURN                                                  │
+    │   ────────────────────                                                 │
+    │   Average return across evaluation episodes                            │
+    │   Higher is better                                                     │
+    │                                                                         │
+    │   POLICY STABILITY                                                     │
+    │   ────────────────                                                     │
+    │   Variance of actions across similar states                            │
+    │   Lower variance = more consistent policy                              │
+    │                                                                         │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+### Evaluation Protocol
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                    OFFLINE EVALUATION                                   │
+    │                                                                         │
+    │   Uses held-out test trajectories from dataset                         │
+    │   Predicts actions and compares to actual actions                      │
+    │   Metrics: MSE, action accuracy                                        │
+    │                                                                         │
+    │   Limitation: Doesn't test actual glucose outcomes!                    │
+    │                                                                         │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────────────────────────────────────────────────────────────┐
+    │                    ONLINE EVALUATION                                    │
+    │                                                                         │
+    │   Deploy learned policy in simulator                                   │
+    │   Run for multiple simulated days/weeks                                │
+    │   Measure actual glucose outcomes (TIR, TBR, TAR)                      │
+    │                                                                         │
+    │   Protocol:                                                            │
+    │   1. Initialize virtual patient with random state                      │
+    │   2. Run policy for N days (e.g., 7-30 days)                          │
+    │   3. Compute clinical metrics                                          │
+    │   4. Repeat for all virtual patients                                   │
+    │   5. Report mean ± std across patients                                 │
+    │                                                                         │
+    │   This is the GOLD STANDARD for glucose control evaluation             │
+    │                                                                         │
+    └─────────────────────────────────────────────────────────────────────────┘
+
+### Typical Results Format
+
+| Model | TIR (%) ↑ | TBR (%) ↓ | TAR (%) ↓ | Mean BG | LBGI ↓ | HBGI ↓ |
+|-------|-----------|-----------|-----------|---------|--------|--------|
+| PID   | 55-65     | 2-5       | 30-40     | 150     | 1.5    | 6.0    |
+| MPC   | 65-75     | 1-3       | 20-30     | 140     | 1.0    | 4.5    |
+| PPO   | 60-70     | 2-4       | 25-35     | 145     | 1.2    | 5.0    |
+| DT    | 65-75     | 1-3       | 22-32     | 138     | 0.9    | 4.2    |
+| TT    | 68-78     | 1-2       | 20-28     | 135     | 0.8    | 3.8    |
+
+Note: Exact numbers vary by paper, simulator, and patient population.
+
+### Key Findings from Offline RL Research
+
+1. SAFETY IMPROVEMENT
+   • Offline RL reduces hypoglycemia events compared to online RL
+   • No dangerous exploration during training
+
+2. DATA EFFICIENCY
+   • Can achieve good performance with 10% of the training samples 
+     required by online RL
+
+3. HANDLING EDGE CASES
+   • Learns to handle incorrect bolus dosing
+   • Adapts to irregular meal timings
+   • Robust to sensor noise/errors
+
+4. GENERALIZATION
+   • Models trained on diverse datasets generalize across patients
+   • Transfer learning potential to new patients
+
+---
+
+This is exactly what this project explores: using Reinforcement Learning (Decision Transformer, PPO) 
+to learn optimal insulin dosing policies — essentially training an AI controller to manage this 
+complex, safety-critical control problem.
